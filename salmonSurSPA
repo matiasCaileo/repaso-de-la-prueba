@@ -1,0 +1,130 @@
+import kotlinx.coroutines.*
+import kotlin.system.exitProcess
+
+// ------------------ MODELO BASE ------------------
+open class Pescado(
+    val nombre: String,
+    val precioPorKilo: Double,
+    var stockKilos: Double
+) {
+    init {
+        require(precioPorKilo > 0) { "El precio debe ser mayor que 0" }
+        require(stockKilos >= 0) { "El stock no puede ser negativo" }
+    }
+
+    open fun descripcion(): String {
+        return "Pescado: $nombre, Precio: $$precioPorKilo, Stock: $stockKilos kg"
+    }
+}
+
+class Salmon(nombre: String, precioPorKilo: Double, stockKilos: Double) :
+    Pescado(nombre, precioPorKilo, stockKilos) {
+    override fun descripcion(): String {
+        return "Salmón '$nombre' → Precio: $$precioPorKilo/kg, Stock: $stockKilos kg"
+    }
+}
+
+class PescadoBlanco(nombre: String, precioPorKilo: Double, stockKilos: Double) :
+    Pescado(nombre, precioPorKilo, stockKilos) {
+    override fun descripcion(): String {
+        return " Pescado Blanco '$nombre' → Precio: $$precioPorKilo/kg, Stock: $stockKilos kg"
+    }
+}
+
+// ------------------ SEALED CLASS PARA CONTROL DE CALIDAD ------------------
+sealed class ResultadoCalidad {
+    data class Exitoso(val pescado: Pescado) : ResultadoCalidad()
+    data class Error(val pescado: Pescado, val motivo: String) : ResultadoCalidad()
+}
+
+// Simula revisión lenta con corrutinas
+suspend fun controlarCalidad(pescado: Pescado): ResultadoCalidad {
+    delay(1000L) // simula proceso
+    return if (pescado.stockKilos > 0) {
+        ResultadoCalidad.Exitoso(pescado)
+    } else {
+        ResultadoCalidad.Error(pescado, "Stock agotado")
+    }
+}
+
+// ------------------ PROGRAMA PRINCIPAL ------------------
+fun main() = runBlocking {
+    val inventario = mutableListOf<Pescado>()
+
+    while (true) {
+        println("\n==== Sistema de Inventario - Salmones del Sur SPA ====")
+        println("1. Registrar pescado")
+        println("2. Mostrar pescados")
+        println("3. Filtrar pescados caros (> $5000)")
+        println("4. Calcular valor total del stock")
+        println("5. Controlar calidad")
+        println("6. Salir")
+        print("Seleccione una opción: ")
+
+        when (readLine()?.toIntOrNull()) {
+            1 -> {
+                try {
+                    print("Ingrese nombre del pescado: ")
+                    val nombre = readLine() ?: "Desconocido"
+
+                    print("Ingrese precio por kilo: ")
+                    val precio = readLine()?.toDoubleOrNull() ?: throw IllegalArgumentException("Precio inválido")
+
+                    print("Ingrese stock en kilos: ")
+                    val stock = readLine()?.toDoubleOrNull() ?: throw IllegalArgumentException("Stock inválido")
+
+                    // Clasificamos: si es salmón o pescado blanco
+                    val pescado = if (nombre.lowercase().contains("salmón") || nombre.lowercase().contains("salmon")) {
+                        Salmon(nombre, precio, stock)
+                    } else {
+                        PescadoBlanco(nombre, precio, stock)
+                    }
+
+                    inventario.add(pescado)
+                    println("Pescado registrado correctamente.")
+
+                } catch (e: Exception) {
+                    println("Error al registrar: ${e.message}")
+                }
+            }
+
+            2 -> {
+                println("\n--- Pescados Registrados ---")
+                if (inventario.isEmpty()) {
+                    println("No hay pescados registrados.")
+                } else {
+                    inventario.forEach { println(it.descripcion()) }
+                }
+            }
+
+            3 -> {
+                println("\n--- Pescados Caros (> $5000) ---")
+                inventario.filter { it.precioPorKilo > 5000 }
+                    .forEach { println(it.descripcion()) }
+            }
+
+            4 -> {
+                val total = inventario.sumOf { it.precioPorKilo * it.stockKilos }
+                println("\n💰 Valor total del stock: $$total")
+            }
+
+            5 -> {
+                println("\n--- Control de Calidad ---")
+                for (pescado in inventario) {
+                    val resultado = controlarCalidad(pescado)
+                    when (resultado) {
+                        is ResultadoCalidad.Exitoso -> println(" ${pescado.nombre} pasó el control de calidad.")
+                        is ResultadoCalidad.Error -> println(" ${pescado.nombre} falló: ${resultado.motivo}")
+                    }
+                }
+            }
+
+            6 -> {
+                println("👋 Saliendo del sistema...")
+                exitProcess(0)
+            }
+
+            else -> println("Opción inválida. Intente nuevamente.")
+        }
+    }
+}
